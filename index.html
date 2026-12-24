@@ -1,0 +1,82 @@
+<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenFACT | Job tracking</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#152f32;font:16px system-ui}header{background:#102e31;color:white}main,nav{max-width:1120px;margin:auto;padding:26px 5%}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{padding-block:18px}strong{font-size:21px;letter-spacing:-.7px}em{font-style:normal;color:#92e7bc}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-2px;margin:15px 0 6px}p,small{color:#52686a;line-height:1.55}p{margin:5px 0 21px}button,select{border:1px solid #cad5d1;border-radius:7px;background:white;color:inherit;font:600 14px system-ui;padding:11px 15px;cursor:pointer}button:hover,select:hover{border-color:#168267}nav button{background:transparent;color:#fff;border:0}button[aria-pressed=true]{background:#b5f4d0;color:#143934}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(214px,1fr));gap:16px;margin:20px 0}article,section{background:white;border:1px solid #d8e0dc;padding:22px;border-radius:12px}h2{font-size:21px;margin:6px 0 14px}article button,#connect{background:#125f53;color:white;border:0;width:100%}article button:hover,#connect:hover{background:#0b473d}article button:disabled{opacity:.45;cursor:default}article b,small,label{font:600 12px ui-monospace,monospace;letter-spacing:1px}article b{color:#13715d}.jobs{min-height:62px;display:flex;gap:6px;flex-wrap:wrap;align-content:start}.jobs span{font:600 14px monospace;background:#e2f5ea;padding:6px 9px;border-radius:5px}#notice{padding:14px 16px;background:#dceee7;border-radius:8px;font-weight:550}#notice.warn{background:#ffebcc;color:#713c05}table{width:100%;border-collapse:collapse;text-align:left;margin-top:12px;font-size:14px}td,th{border-top:1px solid #e2e7e4;padding:12px 2px}th{color:#52686a}#connect{width:auto}footer{padding:20px 0;color:#52686a;font-size:13px}[hidden]{display:none!important}
+</style>
+<header><nav><strong>Open<em>FACT</em></strong><div><button id="demo">Simulator</button><button id="pico">Pico 2</button><button id="usb">RFID</button></div></nav></header>
+<main><h1>Job tracking</h1><p id="help"></p>
+<div class="row" id="sim"><div><label for="job">JOB CARD </label><select id="job"><option>JOB-101</option><option>JOB-102</option><option>JOB-103</option></select></div><button id="reset">Reset demo</button></div>
+<div class="row" id="live" hidden><div><label for="station">READER LOCATION </label><select id="station"><option>Cutting</option><option>Assembly</option><option>Packing</option></select></div><button id="connect">Connect USB</button></div>
+<div class="grid" id="cards"></div><p id="notice" role="status"></p>
+<section><div class="row"><h2>Scan history</h2><button id="save">Export CSV</button></div><table><thead><tr><th>Job</th><th>Station</th><th>Local time</th></tr></thead><tbody id="log"></tbody></table><p id="empty">No scans recorded yet.</p></section>
+<footer>Local prototype · Stored in this browser · No connection to production</footer></main>
+<script src="flow.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let pico=false,hardware=false,db,port,reader;
+function tell(t,w=false){$('notice').textContent=t;$('notice').className=w?'warn':''}
+function storageKey(){return 'openfact-tabletop-v1-'+(pico?'pico':hardware?'usb':'demo')}
+function render(){
+  $('cards').replaceChildren();
+  const latest=new Map();
+  for(const e of db.events)if(!latest.has(e.job))latest.set(e.job,e.station);
+  stations.forEach((s,i)=>{
+    const card=document.createElement('article');
+    card.innerHTML='<b>0'+(i+1)+'</b><h2>'+s+'</h2><div class="jobs"></div><button>Scan here</button>';
+    for(const [job,location] of latest)if(location===s){
+      const tag=document.createElement('span'); tag.textContent=job;card.querySelector('.jobs').append(tag);
+    }
+    const button=card.querySelector('button');button.onclick=()=>scan(s);
+    if(hardware){button.disabled=true;button.textContent=pico?'GP'+(15-i):s===$('station').value?'Selected station':'Inactive'}
+    $('cards').append(card);
+  });
+  $('log').replaceChildren();
+  for(const e of db.events.slice(0,50)){
+    const row=$('log').insertRow();
+    for(const x of [e.job,e.station,new Date(e.at).toLocaleString('en-GB')])row.insertCell().textContent=x;
+  }
+  $('empty').hidden=!!db.events.length;$('save').disabled=!db.events.length;
+}
+function mode(real,isPico=false){
+  pico=isPico;
+  hardware=real;db=JSON.parse(localStorage.getItem(storageKey())||'{"events":[],"tags":{}}');
+  $('sim').hidden=real&&!pico;$('reset').hidden=real;$('station').parentElement.hidden=pico;$('live').hidden=!real;
+  $('demo').setAttribute('aria-pressed',!real);$('usb').setAttribute('aria-pressed',real&&!pico);$('pico').setAttribute('aria-pressed',pico);
+  $('help').textContent=pico?'Choose a job card and press the physical button for each station. Connect the Pico 2 by USB.':real?'Connect one NanoC6. A new card at Cutting gets a local job number. Move the reader location before scanning again.':'Choose a job card, then scan it at Cutting, Assembly and Packing in order. Each card shows the last station visited.';
+  render();tell(real?'Waiting for a USB device.':'Select Scan here at Cutting to start a new job.');
+}
+function scan(s,uid){
+  const candidate=JSON.parse(JSON.stringify(db));
+  const job=hardware&&!pico?(candidate.tags[uid]||('JOB-'+(1001+Object.keys(candidate.tags).length))):$('job').value;
+  const error=move(candidate.events,job,s);
+  if(error)return tell(job+' · '+error,true);
+  if(hardware&&!pico)candidate.tags[uid]=job;
+  try{localStorage.setItem(storageKey(),JSON.stringify(candidate))}catch{return tell('Storage unavailable. Scan was not saved.',true)}
+  db=candidate;render();tell(job+' · '+s+' recorded. '+(s==='Packing'?'Route complete.':'Next stop is '+stations[stations.indexOf(s)+1]+'.'));
+}
+$('pico').onclick=()=>mode(true,true);$('demo').onclick=()=>mode(false);$('usb').onclick=()=>mode(true);
+$('station').onchange=render;
+$('reset').onclick=()=>{localStorage.removeItem(storageKey());mode(false)};
+$('save').onclick=()=>{
+  const a=document.createElement('a');a.download=storageKey()+'.csv';
+  a.href=URL.createObjectURL(new Blob([['job,station,utc',...db.events.slice().reverse().map(e=>[e.job,e.station,e.at].join(','))].join('\r\n')],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('connect').onclick=async()=>{
+  if(reader){await reader.cancel();return}
+  if(!navigator.serial)return tell('Open in desktop Chrome or Edge on localhost to use USB.',true);
+  $('pico').disabled=$('demo').disabled=$('usb').disabled=$('connect').disabled=true;
+  try{
+    port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+    reader=port.readable.getReader();$('connect').textContent='Disconnect';$('connect').disabled=false;
+    tell(pico?'USB connected. Press a station button.':'USB connected. Present one job card.');
+    let tail='';const decoder=new TextDecoder();
+    while(true){
+      const {done,value}=await reader.read();if(done){tell('Reader disconnected.');break}
+      const lines=(tail+decoder.decode(value,{stream:true})).split('\n');tail=lines.pop().slice(-128);
+      for(const line of lines){const uid=parseTag(line);if(pico&&/^STEP:[012]$/.test(line.trim()))scan(stations[Number(line.trim().slice(-1))]);else if(!pico&&uid)scan($('station').value,uid);else if(line.startsWith('ERROR:'))tell(line,true)}
+    }
+  }catch(e){tell('USB · '+e.message,true)}
+  finally{reader?.releaseLock();reader=null;await port?.close().catch(()=>{});port=null;$('connect').textContent='Connect USB';$('pico').disabled=$('demo').disabled=$('usb').disabled=$('connect').disabled=false}
+};
+mode(false);
+</script></html>

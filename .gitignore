@@ -1,0 +1,12 @@
+.DS_Store
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+.pio/
+*.so
+*.bin
+*.elf
+dock_wifi.h
+backups/
