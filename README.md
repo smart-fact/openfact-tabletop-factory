@@ -10,6 +10,8 @@ In Simulator, select JOB-101. Try Assembly first, then Cutting twice. Only one a
 
 ## Build 1 | Three buttons on a Pico 2
 
+[Try the ten-job 3D console, print the job cards and build the Pico 2 version](Pico/README.md).
+
 Use a Pico 2, data USB cable, breadboard, jumper leads and three normally open momentary buttons. Fit headers if required. For a minimal test, briefly bridge one specified GPIO to ground with a jumper. Disconnect power before wiring. Do not connect the inputs to VBUS or VSYS.
 
 | Station | GPIO | Pico 2 physical pin | Other side |

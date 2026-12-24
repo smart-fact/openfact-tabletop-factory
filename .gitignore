@@ -10,3 +10,7 @@ __pycache__/
 *.elf
 dock_wifi.h
 backups/
+
+Pico/cad/work/
+Pico/bench/dist/
+node_modules/

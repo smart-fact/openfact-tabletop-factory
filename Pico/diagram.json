@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "author": "OpenFACT",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "id": "pico",
+      "type": "board-pi-pico-2",
+      "left": 135,
+      "top": 0
+    },
+    {
+      "id": "btn0",
+      "type": "wokwi-pushbutton",
+      "left": -96,
+      "top": -10,
+      "attrs": {
+        "color": "red",
+        "label": "Cutting"
+      }
+    },
+    {
+      "id": "btn1",
+      "type": "wokwi-pushbutton",
+      "left": -96,
+      "top": 87,
+      "attrs": {
+        "color": "yellow",
+        "label": "Assembly"
+      }
+    },
+    {
+      "id": "btn2",
+      "type": "wokwi-pushbutton",
+      "left": -96,
+      "top": 184,
+      "attrs": {
+        "color": "green",
+        "label": "Packing"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "btn0:1.r",
+      "pico:GP15",
+      "red",
+      [
+        "h76",
+        "v0"
+      ]
+    ],
+    [
+      "btn0:2.r",
+      "pico:GND.4",
+      "black",
+      [
+        "h45",
+        "v0"
+      ]
+    ],
+    [
+      "btn1:1.r",
+      "pico:GP14",
+      "orange",
+      [
+        "h102",
+        "v0"
+      ]
+    ],
+    [
+      "btn1:2.r",
+      "pico:GND.4",
+      "black",
+      [
+        "h36",
+        "v0"
+      ]
+    ],
+    [
+      "btn2:1.r",
+      "pico:GP13",
+      "green",
+      [
+        "h128",
+        "v0"
+      ]
+    ],
+    [
+      "btn2:2.r",
+      "pico:GND.4",
+      "black",
+      [
+        "h27",
+        "v0"
+      ]
+    ]
+  ]
+}
