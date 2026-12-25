@@ -3,6 +3,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {create,jobs,names,stations,identify} from './terminal.cjs'
+import {connected} from './connected.js'
+import {cut} from './connect.cjs'
 const line=!!models.dock,f=create(line),views=[],buttons=[...document.querySelectorAll('#steps button')]
 const $=id=>document.getElementById(id),pairings=new Map()
 if(line){
@@ -55,10 +57,12 @@ function render(s){
  }))
  metrics(s);views.forEach(fn=>fn(s))
 }
-function act(...args){render(f.act(...args))}
+// A server is something a person chooses, on the page with one bench. Then connected.js draws and acts instead.
+const server=line?null:connected({views,metrics,idle(){$('code').placeholder='Scan or type 14284';$('title').textContent='Workstation';$('mode').textContent='Local trial · Sample jobs';$('extra').removeAttribute('data-shows');$('events').removeAttribute('data-shows');render(f.read())}})
+function act(...args){if(server?.on)return server.act(...args);render(f.act(...args))}
 buttons.forEach((b,i)=>b.onclick=()=>act(actions[i]))
 document.querySelectorAll('#tags button').forEach((b,i)=>b.onclick=()=>act('scan','TAG:'+jobs[i].tag,'sample'))
-$('scan').onsubmit=e=>{e.preventDefault();act('scan',$('code').value,'barcode');$('code').value=''}
+$('scan').onsubmit=e=>{e.preventDefault();if(server?.on)server.scan($('code').value);else act('scan',$('code').value,'barcode');$('code').value=''}
 for(const id of ['operator','station'])$(id).onchange=()=>act(id,$(id).value)
 $('tote').onchange=()=>act('tote',+$('tote').value)
 $('plus').onclick=()=>act('part',1)
@@ -75,6 +79,7 @@ function receive(id,row){
  if(!/^TAG:[\da-f:\- ]+$/i.test(row))return
  const code=row.toUpperCase().replace(/^TAG:/,'').replace(/[:\- ]/g,'')
  if(![8,14,20].includes(code.length))return tell('Invalid UID length.')
+ if(server?.on)return server.tag(code)
  if($('pair').value!==''){
   const index=+$('pair').value;$('pair').value=''
   if(f.read().locked||pairings.has(code)||identify('TAG:'+code)>=0)return tell('Cannot pair during work or replace an existing tag.')
@@ -111,22 +116,30 @@ function save(name,content,type){
 const fields=['seq','utc','type','job','station','operator','phase','status','work_ms','pause_ms','problem_ms','wait_ms']
 $('csv').onclick=()=>save('work.csv',[fields.join(','),...f.events.map(e=>fields.map(k=>e[k]).join(','))].join('\r\n'),'text/csv')
 $('json').onclick=()=>save('factory.jsonl',f.events.map(e=>JSON.stringify(e)).join('\n')+'\n','application/x-ndjson')
-render(f.read());setInterval(()=>metrics(f.read()),500)
+if(server?.on)server.start();else render(f.read())
+setInterval(()=>{if(!server?.on)metrics(f.read())},500)
 function screen(model,x,y,z,w,h){
  const c=document.createElement('canvas');c.width=900;c.height=Math.round(900*h/w)
  const ctx=c.getContext('2d'),tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
  const plane=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}))
  if(y===.035)plane.rotation.x=-Math.PI/2
  plane.position.set(x,y,z);model.add(plane)
- return (lines,idx=-1,colour='#fac553')=>{
+ const paint=(lines,idx=-1,colour='#fac553',ink='#142230')=>{
   const height=c.height/lines.length
   lines.forEach((line,i)=>{
    ctx.fillStyle=i===idx?colour:'#f8f7ef';ctx.fillRect(0,i*height,c.width,height+1)
-   ctx.fillStyle='#142230';ctx.textBaseline='middle';ctx.textAlign='center';ctx.font='bold '+height*.68+'px Arial'
+   ctx.fillStyle=i===idx?ink:'#142230';ctx.textBaseline='middle';ctx.textAlign='center';ctx.font='bold '+height*.68+'px Arial'
    ctx.fillText(line,c.width/2,(i+.5)*height,846)
   })
   tex.needsUpdate=true
  }
+ /* The bench and its status, the job and the words, each cut to its line. The status is never cut. */
+ paint.connected=({bench,status,name,words,colour,ink})=>{
+  ctx.font='bold '+c.height/3*.68+'px Arial'
+  const width=t=>ctx.measureText(t).width,after='   /   '+status,before=cut(bench,846-width(after),width)
+  paint([before.length>2?before+after:status,cut(name,846,width),cut(words,846,width)],0,colour,ink)
+ }
+ return paint
 }
 async function view(id,span,centre,eye){
  const el=$(id),bytes=Uint8Array.from(atob(models[id]),c=>c.charCodeAt(0))
@@ -174,7 +187,7 @@ async function view(id,span,centre,eye){
  }else{
   for(const o of m.children)if(o.name.startsWith('Readout_'))o.visible=false
   const panel=screen(m,-.031,.035,-.019,.139,.04774)
-  change=s=>panel([stations[s.station]+'   /   '+(s.pending?'CONFIRM':s.phase),
+  change=s=>s.bench?panel.connected(s):panel([stations[s.station]+'   /   '+(s.pending?'CONFIRM':s.phase),
    s.job?'JOB '+s.job.id+'    '+s.job.kits+' kits':'Present tag or barcode',instructions(s)],0,
    ['HOLD','PROBLEM','BLOCKED'].includes(s.phase)?'#ff7566':'#fac553')
   const ray=new T.Raycaster()
@@ -198,7 +211,7 @@ async function view(id,span,centre,eye){
   const a=el.clientWidth/el.clientHeight,h=Math.max(span[0],span[1]/a)/2
   Object.assign(camera,{left:-h*a,right:h*a,top:h,bottom:-h});camera.updateProjectionMatrix();r.setSize(el.clientWidth,el.clientHeight);draw()
  }).observe(el)
- change(f.read());views.push(s=>{change(s);draw()})
+ change(server?.on?server.scene():f.read());views.push(s=>{change(s);draw()})
 }
 for(const spec of [['dock',[.67,.45],.28,[.5,.68,1.25]],['pico',[.185,.272],.017,[.035,1.4,.7]],['box',[.49,.58],.115,[.54,.93,1.19]]]){
  if(models[spec[0]])view(...spec).catch(()=>$(spec[0]).textContent='3D unavailable. Use the controls below.')
