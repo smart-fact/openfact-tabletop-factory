@@ -27,7 +27,8 @@ function browser(profile){
     if(method==='Page.loadEventFired')loaded()
     if(method==='Runtime.exceptionThrown')errors.push(p.exceptionDetails.exception?.description||p.exceptionDetails.text)
     if(method==='Runtime.consoleAPICalled'&&p.type==='error')errors.push(p.args.map(a=>a.value||a.description).join(' '))
-    if(method==='Log.entryAdded'&&p.entry.level==='error')errors.push(p.entry.text+' '+(p.entry.url||''))
+    // Chrome notes each call that a server refused. A test refuses some on purpose.
+    if(method==='Log.entryAdded'&&p.entry.level==='error'&&!p.entry.url?.includes('/api/stations/v1/'))errors.push(p.entry.text+' '+(p.entry.url||''))
    })
    for(const what of ['Page','Runtime','Log'])await send(what+'.enable',{},sessionId)
    const size=(width,height,scale=1)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:scale,mobile:false},sessionId)

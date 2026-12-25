@@ -31,7 +31,7 @@ function cut(text,room,width=t=>[...t].length){
  while(n&&width(first(n)+'…')>room)n--
  if(!n)return ''
  const word=letters[n]===' '?first(n):first(n).replace(/\s+\S*$/,'')
- return (word.length>first(n).length*.6?word:first(n))+'…'
+ return (word.length>first(n).length*.6?word:first(n)).replace(/[\s.,:;]+$/,'')+'…'
 }
 
 /* One value that outlives the page, as safe on the disk as the station's own events. */
