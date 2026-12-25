@@ -290,6 +290,7 @@ test('long text is cut with care',()=>{
  assert.equal(cut('Cut the frame rails',40),'Cut the frame rails')
  assert.equal(cut('Cut the frame rails',16),'Cut the frame…')
  assert.equal(cut('Cut the frame rails',14),'Cut the frame…')
+ assert.equal(cut('Last answer at 21:24: ready. Cut the frame rails',29),'Last answer at 21:24: ready…') // the room ends at a space
  assert.equal(cut('x'.repeat(200),10),'x'.repeat(9)+'…')
  assert.equal(cut('👩‍🔧👩‍🔧👩‍🔧',8),'👩‍🔧👩‍🔧…')
  assert.equal(cut('long',0),'')

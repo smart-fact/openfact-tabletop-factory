@@ -50,7 +50,7 @@ function cut(text,room,width=t=>[...t].length){
  const first=n=>letters.slice(0,n).join('').trimEnd()
  while(n&&width(first(n)+'…')>room)n--
  if(!n)return ''
- const word=letters[n]===' '?first(n):first(n).replace(/\s+\S*$/,'')
+ const word=letters[n]===' '||letters[n-1]===' '?first(n):first(n).replace(/\s+\S*$/,'')
  return (word.length>first(n).length*.6?word:first(n)).replace(/[\s.,:;]+$/,'')+'…'
 }
 
