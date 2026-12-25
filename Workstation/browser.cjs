@@ -62,12 +62,13 @@ async function site(file,port=0){
 }
 /* Calls a function of the page's openfact object. A refusal comes back as {error: code}. */
 const call=(tab,name,...given)=>tab.run(`(async()=>openfact.${name}(${given.map(v=>JSON.stringify(v)).join()}))().then(v=>v===undefined?null:v,e=>({error:e.code||e.message}))`)
-/* For the connection tests of openfact-core: answers each line of JSON with a line of JSON. */
+/* For the connection tests of openfact-core: answers each line of JSON with a line of JSON.
+   What is not in can is what this kind of station has no way to do. */
 async function obey(can){
  for await(const line of readline.createInterface({input:process.stdin})){
   const asked=JSON.parse(line)
   let answer
-  try{answer=can[asked.do]?await can[asked.do](asked)||{}:{error:'this station cannot '+asked.do}}catch(e){answer={error:e.code||String(e)}}
+  try{answer=can[asked.do]?await can[asked.do](asked)||{}:{cannot:'this station cannot '+asked.do}}catch(e){answer={error:e.code||String(e)}}
   console.log(JSON.stringify(answer))
  }
 }

@@ -6,7 +6,7 @@ const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path
 const {createHash}=require('node:crypto')
 const {open,folder_store}=require('./app/client.cjs')
 const {bench,code_of}=require('./app/work.cjs')
-const {cut,shown}=require('./app/connect.cjs')
+const {cut,shown,holds}=require('./app/connect.cjs')
 const {qr}=require('./app/qr.cjs')
 
 /* Just enough of a server. answers are by code; s.down cuts every connection. */
@@ -126,10 +126,71 @@ test('another job is not taken while work is under way',async t=>{
  await assert.rejects(p.go('spare',{kind:'typed',value:'14285'}),{code:'working'})
  await assert.rejects(p.go('sign_out'),{code:'working'})
  assert.equal(p.look().name,'Job 14284')
+})
+test('a hold that comes during work stands above it, stops nothing, and its release is said once',async t=>{
+ let ahead=0
+ const s=await server(t),folder=fs.mkdtempSync('/tmp/of-w-');t.after(()=>fs.rmSync(folder,{recursive:true,force:true}))
+ s.answers['01020306']=['ready']
+ const p=await page(t,s,folder,memory(),()=>Date.now()+ahead),see=()=>(({status,tone,message,phase,unsure})=>[status,tone,message,phase,unsure])(p.look())
+ await sign_in(p)
+ await p.b.present(TAG);await until(()=>p.look().status==='READY');await p.go('green')
  s.answers['01020306']=['held','Inspection hold']
- await p.b.present(TAG)
- await until(()=>p.look().note==='The server now says HOLD. Inspection hold')
- assert.deepEqual([p.look().status,p.look().can.pause],['RUNNING',true])
+ await p.b.present(TAG);await until(()=>p.look().status==='HOLD')
+ assert.deepEqual(see(),['HOLD','held','Inspection hold. Pause the work and ask before you go on.','RUNNING',false])
+ const before=p.look().times[0];ahead=5000
+ assert(p.look().times[0]>=before+5000,'the clock stands still')
+ assert.deepEqual(p.look().can,{problem:true,pause:true,green:true})
+ // What was refused is said beside it, and does not take its place.
+ await assert.rejects(p.b.present({kind:'typed',value:'14285'}),{code:'working'})
+ assert.equal(see()[2],'Inspection hold. Pause the work and ask before you go on.');assert.match(p.look().note,/Finish the current work/)
+ await p.go('pause');assert.deepEqual(see(),['HOLD','held','Inspection hold. The work is paused. Ask before you go on.','PAUSED',false])
+ await p.go('green');await p.go('problem');assert.deepEqual([see()[0],see()[2]],['HOLD','Inspection hold. Say what is wrong, in your own words.'])
+ await p.go('report','Blade blunt');assert.deepEqual([see()[0],see()[3]],['HOLD','PROBLEM'])
+ await p.go('resolve');await p.go('green')
+ s.answers['01020306']=['ready']
+ await p.b.present(TAG);await until(()=>p.look().status==='RUNNING')
+ assert.deepEqual(see(),['RUNNING','other','The hold was released. Work in progress. Pause, report a problem or finish.','RUNNING',false])
+ ahead+=11000;assert.equal(p.look().message,'Work in progress. Pause, report a problem or finish.')
+ await p.b.present(TAG);assert.equal(p.look().message,'Work in progress. Pause, report a problem or finish.')
+ s.answers['01020306']=['held','Inspection hold.']
+ await p.b.present(TAG);await until(()=>p.look().status==='HOLD')
+ assert.equal(see()[2],'Inspection hold. Pause the work and ask before you go on.')
+ await p.go('green');assert.deepEqual([see()[0],p.look().offers],['HOLD',['cancel','confirm']]);await p.go('confirm')
+ assert.equal(p.look().status,'FINISHED')
+ await until(()=>s.events.some(e=>e.type==='work.finished'))
+ assert.deepEqual(s.events.at(-1).told,{answer:'held',confirmed:true})
+})
+test('a hold that could not be confirmed since is still a hold, also in a page that was closed',async t=>{
+ const {s,folder,kept,p}=await set(t)
+ await sign_in(p)
+ await p.b.present(TAG);await until(()=>p.look().status==='READY');await p.go('green')
+ s.lasts=1;s.answers['01020306']=['held','Inspection hold']
+ await p.b.present(TAG);await until(()=>p.look().status==='HOLD'&&!p.look().unsure)
+ s.down=true;await until(()=>p.look().unsure)
+ const hold=['HOLD','held',true,'Inspection hold. Pause the work and ask before you go on.'],see=p=>(({status,tone,unsure,message})=>[status,tone,unsure,message])(p.look())
+ assert.deepEqual(see(p),hold);assert.match(p.look().note,/^Not confirmed\. Inspection hold\. Last answer at \d\d:\d\d\.$/)
+ await until(()=>kept.value.hold)
+ await p.station.close()
+ const again=await page(t,s,folder,kept)
+ assert.deepEqual(see(again),hold)
+ // A server that is there and cannot find out has not released it.
+ s.down=false;s.lasts=30;s.answers['01020306']=['not_confirmed','Not known now.']
+ await again.b.present(TAG);await until(()=>again.look().asked?.answer==='not_confirmed');assert.deepEqual(see(again),hold)
+ s.answers['01020306']=['ready']
+ await again.b.present(TAG);await until(()=>again.look().status==='RUNNING')
+ assert.match(again.look().message,/^The hold was released\. /)
+ await until(()=>!kept.value.hold)
+})
+test('a hold is a hold before work too, and only another confirmed answer ends it',()=>{
+ const h=holds(),code=TAG,view=(answer,confirmed,words='x')=>({code,answer,confirmed,words,job:{label:'Job 14284',lines:[]},as_of:'2027-01-12T09:14:03.120Z'})
+ assert.equal(h.see(code,view('ready',true)),null)
+ assert.equal(h.see(code,view('held',true,'Inspection hold')).words,'Inspection hold')
+ for(const later of [view('held',false,'Inspection hold'),view('not_confirmed',false),view('ready',false),null]){
+  const held=h.see(code,later),row=shown(later||{code,answer:null},false,held)
+  assert.deepEqual([row.status,row.tone,row.unsure,row.name,row.hold],['HOLD','held',true,'Job 14284','Inspection hold'])
+ }
+ assert.equal(h.see(code,view('elsewhere',true)),null)
+ h.see(code,view('held',true));assert.equal(h.see({kind:'tag',value:'FF'},null),null)
 })
 test('a page closed in the middle of work goes on with it, with its ID and times',async t=>{
  const {s,folder,kept,p}=await set(t)
@@ -163,6 +224,19 @@ test('a page closed between recording a step and hearing of it neither loses nor
   assert.equal(again.look().work,type==='work.started'?id:null)
   assert.equal(kept.value.doing,undefined)
  }
+})
+test('also when the server had it before the page closed',async t=>{
+ const {s,folder,kept,p}=await set(t)
+ await sign_in(p)
+ await p.b.present(TAG);await until(()=>p.look().status==='READY')
+ const put=kept.put
+ kept.put=async v=>{if(!v.doing)throw Error('closed');return put(v)}
+ await assert.rejects(p.go('green'))
+ kept.put=put
+ await until(()=>s.events.length===2&&p.look().waiting===0)
+ await p.station.close()
+ const again=await page(t,s,folder,kept)
+ assert.deepEqual([again.look().phase,again.look().work],['RUNNING',s.events[1].work])
 })
 test('a step that was only intended did not happen',async t=>{
  const {s,folder,kept,p}=await set(t)

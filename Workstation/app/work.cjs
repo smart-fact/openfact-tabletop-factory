@@ -2,10 +2,16 @@
 /* Work at one bench when a server decides. terminal.cjs is the page on its own; nothing of it is used here.
    station is an open station of client.cjs. memory keeps the work under way: get() and put(value). A page that is
    closed in the middle of work goes on with it, with its own ID and times. */
-const {shown}=require('./connect.cjs')
+const {ulid}=require('./client.cjs')
+const {shown,holds,sentence}=require('./connect.cjs')
 const PHASES=['RUNNING','PAUSED','PROBLEM']
 const LEADS={'work.started':'RUNNING','work.paused':'PAUSED','work.resumed':'RUNNING','work.problem':'PROBLEM','work.finished':'FINISHED'}
 const NOTICE=10000 // milliseconds a passing notice stays
+const DOING={RUNNING:'Work in progress. Pause, report a problem or finish.',PAUSED:'Press Resume when work goes on.',PROBLEM:'Resolve the problem on the screen before you go on.',
+ reporting:'Say what is wrong, in your own words.',finishing:'Confirm on the screen that the work is finished.'}
+/* The same under a hold, after its reason. The person decides: nothing here is stopped. */
+const HELD={RUNNING:'Pause the work and ask before you go on.',PAUSED:'The work is paused. Ask before you go on.',PROBLEM:'Resolve the problem on the screen, and ask before you go on.',
+ reporting:DOING.reporting,finishing:DOING.finishing}
 
 /* A scanner types a code much faster than a person. */
 const how=(value,ms)=>value.length>3&&ms/value.length<30?'barcode':'typed'
@@ -23,6 +29,7 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  let finishing=false,reporting=false // the two steps that a person confirms on the screen
  let spare=null,clash=null // a job that waits for a tag, and a tag that is on another job
  let notice=null,last=Promise.resolve()
+ let holding=holds(),hold=null // the newest hold on this code, until the server confirms something else
  const events=[] // of this page, for its history
 
  const say=words=>{notice=words&&{words,until:clock()+NOTICE}}
@@ -40,30 +47,30 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  }
 
  /* What is about to be recorded is written down first. If the page closes before it hears that the event was
-    recorded, resume() finds the event among those that wait. */
+    recorded, resume() finds that the station has one event more. */
+ const count=()=>{const {waiting,refused,sent}=station.state();return waiting+refused+sent}
+ const kept=()=>({work,hold})
  async function step(type,more={},from=work){
   const now=clock(),next={...from,phase:LEADS[type],since:now,times:times(from,now)}
-  await memory.put({work,doing:{type,next},before:station.waiting().at(-1)?.id||null})
-  let event
-  try{event=await record(type,{code:next.code,work:next.id,...more})}
-  catch(e){await memory.put({work});throw e}
-  settle(next,event)
-  await memory.put({work})
+  await memory.put({...kept(),doing:{type,next},before:station.waiting().at(-1)?.id||null,count:count()})
+  try{await record(type,{code:next.code,work:next.id,...more})}
+  catch(e){await memory.put(kept());throw e}
+  settle(next)
+  await memory.put(kept())
  }
- function settle(next,event){
+ function settle(next){
   finishing=reporting=false
-  next.id=event.work
   work=next.phase==='FINISHED'?null:next
   if(work)return
   finished=next;code=null
   station.clear()
  }
  async function resume(){
-  const kept=await memory.get()
-  if(kept){
-   work=kept.work
-   const event=kept.doing&&station.waiting().at(-1)
-   if(event&&event.id!==kept.before&&event.type===kept.doing.type){settle(kept.doing.next,event);await memory.put({work})}
+  const had=await memory.get()
+  if(had){
+   work=had.work;hold=had.hold||null;holding=holds(hold)
+   const {doing}=had,event=doing&&station.waiting().at(-1)
+   if(doing&&(count()>had.count||(event&&event.id!==had.before&&event.type===doing.type))){settle(doing.next);await memory.put(kept())}
    if(work){code=work.code;name=work.name;ask()}
   }
   // What is next is asked for as soon as the server offers it; the client goes on asking.
@@ -72,6 +79,13 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
   station.changed(tend);tend()
  }
 
+ /* Keeps the newest hold, through a closed page too, and says once that it was released during work. */
+ function mind(){
+  const view=station.answer(),now=code?holding.see(code,view):null,changed=now?.words!==hold?.words
+  if(work&&hold&&!now&&view.answer==='ready')notice={words:'The hold was released.',until:clock()+NOTICE,leads:true}
+  hold=now
+  if(work&&changed)last=last.then(()=>memory.put(kept())).catch(()=>{})
+ }
  function ask(){
   asking++
   station.ask(code).catch(e=>say(e.message)).finally(()=>{asking--;changed()})
@@ -144,37 +158,42 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  function start(unconfirmed){
   if(work)refuse()
   active()
-  const s=shown(station.answer(),asking>0)
+  const s=shown(station.answer(),asking>0,hold)
   if(!code||!s)throw new Refusal('invalid','Present a tag or scan a code first.')
   if(!station.state().person)throw new Refusal('person_needed','Sign in to start work.')
   if(s.confirmed&&s.answer!=='ready')throw new Refusal('not_ready',s.status+'. '+s.words)
   if(!s.confirmed&&!unconfirmed)throw new Refusal('not_confirmed','The status is not confirmed. Choose on the screen to start without it.')
-  return step('work.started',{unconfirmed:!s.confirmed},{id:null,code,name:s.name,lines:s.lines,phase:null,since:clock(),times:[0,0,0]})
+  return step('work.started',{unconfirmed:!s.confirmed},{id:ulid(station.now()),code,name:s.name,lines:s.lines,phase:null,since:clock(),times:[0,0,0]})
  }
 
  /* Everything the page draws. Read it again for each drawing. */
  function read(now=clock()){
-  const s=station.state(),answer=code&&shown(station.answer(),asking>0),{person}=s
-  const ready=Boolean(answer&&answer.tone==='ready'),unsure=Boolean(answer&&answer.tone==='unsure'&&!work)
+  mind()
+  const s=station.state(),answer=code&&shown(station.answer()||(hold&&{code,answer:null}),asking>0,hold),{person}=s
+  const ready=Boolean(answer&&answer.tone==='ready'),unsure=Boolean(answer&&answer.unsure&&!work)
   const made={...s,work:work&&work.id,phase:work?.phase||null,asked:answer,queue:station.jobs(),events,note:'',
-   name:work?.name||answer?.name||(finished?finished.name:''),lines:(answer?.lines.length?answer.lines:work?.lines)||[],words:answer?.words||'',
+   name:work?.name||answer?.name||(finished?finished.name:''),lines:(answer?.lines.length?answer.lines:work?.lines)||[],words:answer?.words||'',unsure:Boolean(answer?.unsure&&answer.hold!==null),
    times:work?times(work,now):finished?.times||[0,0,0],finishing,reporting,spare,clash}
   const show=(status,tone,message)=>Object.assign(made,{status,tone,message})
   if(work){
-   if(reporting)show('PROBLEM?','held','Say what is wrong, in your own words.')
-   else if(finishing)show('CONFIRM','other','Confirm on the screen that the work is finished.')
-   else show(work.phase,at('PROBLEM')?'held':'other',{RUNNING:'Work in progress. Pause, report a problem or finish.',PAUSED:'Press Resume when work goes on.',PROBLEM:'Resolve the problem on the screen before you go on.'}[work.phase])
+   const doing=reporting?'reporting':finishing?'finishing':work.phase
+   if(hold)show('HOLD','held',sentence(hold.words)+HELD[doing])
+   else show({reporting:'PROBLEM?',finishing:'CONFIRM'}[doing]||doing,reporting||at('PROBLEM')?'held':'other',DOING[doing])
    if(!person)made.note='Nobody is signed in. Sign in to pause or finish this work.'
-   else if(answer&&answer.tone!=='ready')made.note=answer.tone==='unsure'?'Status not confirmed. '+answer.words:answer.confirmed?'The server now says '+answer.status+'. '+answer.words:''
+   else if(hold)made.note=answer.unsure?'Not confirmed. '+answer.words:''
+   else if(answer&&answer.tone!=='ready')made.note=answer.unsure?'Status not confirmed. '+answer.words:answer.confirmed?'The server now says '+answer.status+'. '+answer.words:''
   }else if(s.state==='revoked')show('REVOKED','held','The server revoked this station. No new work can start here.')
   else if(s.state!=='active')show('WAITING','other','Waiting for approval at the server. Fingerprint '+s.fingerprint)
   else if(clash)show('TAG IN USE','held','Tag '+clash.tag+' is on unfinished work. Put it on job '+clash.job.value+' all the same?')
   else if(spare)show('PRESENT TAG','other','Present the spare tag for job '+spare.value+'.')
-  else if(answer)show(answer.status,answer.tone,answer.tone==='ready'?(person?'Press Start to begin.':'Sign in to start.'):answer.tone==='unsure'?'You can start without a confirmed status, if you choose to.':answer.words)
+  else if(answer)show(answer.status,answer.tone,answer.tone==='ready'?(person?'Press Start to begin.':'Sign in to start.'):answer.unsure&&!hold?'You can start without a confirmed status, if you choose to.':hold?(answer.unsure?sentence(hold.words)+'Ask before you start.':answer.words):answer.words)
   else if(finished)show('FINISHED','other','Recorded. Present the next job.')
   else show('IDLE','other','Present a tag or scan a code.')
-  if(unsure&&!clash&&!spare&&!person)made.message='Sign in to start without a confirmed status.'
-  if(notice&&notice.until>now)made.message=notice.words
+  if(unsure&&!hold&&!clash&&!spare&&!person)made.message='Sign in to start without a confirmed status.'
+  if(notice&&notice.until>now){
+   if(work&&hold)made.note=[notice.words,made.note].filter(Boolean).join(' ') // the hold keeps its place
+   else made.message=notice.leads?notice.words+' '+made.message:notice.words
+  }
   made.can={problem:Boolean(work&&person&&!at('PROBLEM')&&!reporting),pause:Boolean(at('RUNNING')&&person&&!reporting),
    green:Boolean(person&&!finishing&&!reporting&&!clash&&!spare&&(at('RUNNING')||at('PAUSED')||(!work&&ready&&s.state==='active')))}
   made.green=at('PAUSED')?'Resume':at('RUNNING')?'Finish':'Start'

@@ -41,7 +41,7 @@ export function connected({views,metrics,idle}){
  function scene(){ // what the screen on the model shows
   const v=desk&&link.station?desk.read():{status:'NOT OPEN',tone:'held',message:link.trouble||'Opening.',name:'',words:''}
   const a=v.asked,[colour,ink]=COLOURS[v.tone]||[]
-  return {bench:v.place?.bench||v.station?.name||'Workstation',status:v.status,name:v.name||(v.status==='IDLE'?'Present tag or barcode':v.message),words:a?.tone==='unsure'&&!a.answer?'No answer':v.work&&a?.confirmed&&a.answer!=='ready'?a.status+': '+a.words:v.name?v.words||v.message:'',colour,ink}
+  return {bench:v.place?.bench||v.station?.name||'Workstation',status:v.status+(v.unsure?' · NOT CONFIRMED':''),name:v.name||(v.status==='IDLE'?'Present tag or barcode':v.message),words:a?.hold?a.hold:a?.tone==='unsure'&&!a.answer?'No answer':v.work&&a?.confirmed&&a.answer!=='ready'?a.status+': '+a.words:v.name?v.words||v.message:'',colour,ink}
  }
  function draw(){
   document.body.classList.toggle('server',link.on)
@@ -52,6 +52,7 @@ export function connected({views,metrics,idle}){
   $('mode').textContent=v?.place?v.place.site+' · '+v.place.bench:'Connected · No place yet'
   $('where').textContent=v?.place?.bench||'This bench'
   $('state').textContent=v?v.status:'NOT OPEN';$('state').className=v?{ready:'ok'}[v.tone]||v.tone:'held'
+  $('sure').hidden=!v?.unsure;$('guide').classList.toggle('stop',Boolean(v?.work&&v.asked?.hold))
   $('message').textContent=v?v.message:link.trouble||'Opening.'
   $('summary').textContent=v?cut(v.name,40):''
   for(const [i,id] of ['problem','pause','green'].entries())document.querySelectorAll('#steps button')[i].disabled=!v?.can[id]
@@ -89,9 +90,9 @@ export function connected({views,metrics,idle}){
  const ready=()=>desk&&link.station?desk:say(Error(link.trouble||'No server is set.'))
  const look=()=>{
   if(!desk||!link.station)return {state:null,status:link.on?'NOT OPEN':null,trouble:link.trouble}
-  const v=desk.read(),{state,fingerprint,waiting,refused,sent,status,tone,message,note,name,lines,words,phase,work,times,offers,can,sign_in,queue}=v
+  const v=desk.read(),{state,fingerprint,waiting,refused,sent,status,tone,unsure,message,note,name,lines,words,phase,work,times,offers,can,sign_in,queue}=v
   return {state,fingerprint,waiting,refused,sent,person:v.person?.name||null,answer:v.asked?.answer||null,confirmed:Boolean(v.asked?.confirmed),job:v.asked?.job||null,
-   status,tone,message,note,name,lines,words,phase,work,times,offers,can,sign_in,queue:queue&&{jobs:queue.jobs,confirmed:queue.confirmed}}
+   status,tone,unsure,message,note,name,lines,words,phase,work,times,offers,can,sign_in,queue:queue&&{jobs:queue.jobs,confirmed:queue.confirmed}}
  }
  const then=promise=>promise.then(look)
  window.openfact={...link.hands,look,

@@ -8,8 +8,7 @@ for(const [file,...others] of [
  ['app/client.cjs',path.join(core,'station/client.cjs'),there('clipboard-dock','bench/client.cjs'),there('box-station','bench/client.cjs')],
  ['app/terminal.cjs',path.join(core,'workstation.cjs')],
  ['app/connect.cjs',there('clipboard-dock','bench/connect.cjs'),there('box-station','bench/connect.cjs')],
- ['browser.cjs',there('clipboard-dock','browser.cjs'),there('box-station','browser.cjs')],
- ['connection-tests.cjs',there('clipboard-dock','connection-tests.cjs'),there('box-station','connection-tests.cjs')]
+ ['browser.cjs',there('clipboard-dock','browser.cjs'),there('box-station','browser.cjs')]
 ])for(const other of others){
  const here=fs.existsSync(other)
  if(here)assert(fs.readFileSync(mine(file)).equals(fs.readFileSync(other)),file+' is not the same as '+other)

@@ -30,11 +30,14 @@ Without a server the page works as described above. Any server that speaks the [
 
 Then the server decides what the bench shows: the status of a job and its instructions, what is next, and who is signed in. The sample jobs, the sample operators and the route are gone. The buttons, the tag reader and the scanner work as before. **Sign in** shows an address, the same address as a code to scan, and digits to compare. To put a spare tag on a job, enter the job, choose **Put next tag on it** and present the tag. Red asks what is wrong, in your own words. A finish is confirmed on the screen.
 
+**A hold that comes during work** takes over the banner and the top line of the terminal, with the reason first. Nothing is stopped: the clocks go on, and Problem, Pause and Finish work as before. The person decides. When the hold is released, the page says so once and shows RUNNING again.
+
 One tab holds the station. **Disconnect** brings the sample jobs back. The page keeps its key, so the same server needs no new code.
 
 ### When the connection goes
 
 - The status says NOT CONFIRMED as soon as the last answer is no longer valid, with what that answer was and its time. It is never shown as READY.
+- A hold stays a hold, with NOT CONFIRMED beside it, until the server confirms something else.
 - Work under way goes on. It can be paused, resumed and finished. If the page is reloaded or closed, the work is there again with its own ID and times.
 - New work starts only when a person chooses **Start without a confirmed status**.
 - Signing in and putting a tag on a job wait until the server answers.
@@ -47,7 +50,7 @@ The page has an object `openfact` with what a person can do. Each call goes the 
 | Call | What it does |
 | --- | --- |
 | `connect({server, code})`, `disconnect()` | Joins a server, or goes back to one without a code; leaves it |
-| `look()` | What the page shows now: `state`, `fingerprint`, `status`, `message`, `note`, `answer`, `confirmed`, `job`, `lines`, `phase`, `work`, `times`, `person`, `offers`, `queue`, and `waiting`, `refused` and `sent` as counts |
+| `look()` | What the page shows now: `state`, `fingerprint`, `status`, `unsure` (NOT CONFIRMED stands beside a hold), `message`, `note`, `answer`, `confirmed`, `job`, `lines`, `phase`, `work`, `times`, `person`, `offers`, `queue`, and `waiting`, `refused` and `sent` as counts |
 | `present({kind, value})` | Presents a `tag`, `barcode` or `typed` code |
 | `press('green')`, `press('pause')`, `press('problem')` | The three buttons of the terminal |
 | `report(words)` | Says what is wrong, after `press('problem')` |
@@ -65,8 +68,8 @@ The page has an object `openfact` with what a person can do. Each call goes the 
 node Workstation/test-connected.cjs
 node Workstation/test-same.cjs
 CHROME=/path/to/chrome node Workstation/test-page.cjs
-CHROME=/path/to/chrome node Workstation/connection-tests.cjs ../openfact-core/station/check.cjs \
-  "node Workstation/drive.cjs" "two bays at once, one held and the other ready"
+CHROME=/path/to/chrome node ../openfact-core/station/check.cjs --driver "node Workstation/drive.cjs" \
+  --leave-out "two bays at once, one held and the other ready"
 ```
 
 The last one runs the protocol's connection tests on the built page. The case it leaves out needs a station with two bays.

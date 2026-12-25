@@ -17,7 +17,7 @@ async function main(server,folder){
   'work.finished':async()=>press(...((await look()).phase==='PROBLEM'?[['choose','resolve'],['press','green']]:[]),['press','green'],['choose','confirm'])}
  await obey({
   enrol:({code})=>call(tab,'connect',{server,code}),
-  present:({code,bay})=>bay===null?call(tab,'present',code):{error:'this station has no bays'},
+  present:({code,bay})=>bay===null?call(tab,'present',code):{cannot:'this station has no bays'},
   work:({type,words})=>work[type](words),
   tag:({tag,job,replace})=>call(tab,'tag',tag,job,replace),
   sign_in:()=>call(tab,'sign_in'),sign_out:()=>call(tab,'sign_out'),look

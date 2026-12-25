@@ -10,15 +10,35 @@ const EVENTS={'job.presented':'Presented','work.started':'Started','work.paused'
 const clock=iso=>new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
 const many=(n,one,more=one+'s')=>n+' '+(n===1?one:more)
 
+/* Words with an end, for a sentence after them. */
+const sentence=words=>words&&words+(/[.!?…]$/.test(words)?' ':'. ')
+
 /* What a screen shows of an answer: one status word, a tone for its colour and the words beside it.
-   Only the tone 'ready' may be green. Read it again for each drawing: an answer runs out. */
-function shown(view,asking=false){
+   Only the tone 'ready' may be green. Read it again for each drawing: an answer runs out. held is the last hold that
+   holds() knows of. It stays a hold when it cannot be confirmed, and unsure says that a screen adds NOT CONFIRMED. */
+function shown(view,asking=false,held=null){
  if(!view)return null
  const {code,answer,confirmed,words,job,as_of}=view,name=job?.label||code.value
- const made=(status,tone,words)=>({status,tone,words,name,lines:job?.lines||[],answer,confirmed,job:job?.label||null})
- if(confirmed)return made(ANSWERS[answer],{ready:'ready',held:'held'}[answer]||'other',words)
+ const made=(status,tone,words)=>({status,tone,words,unsure:tone==='unsure',hold:null,name,lines:job?.lines||[],answer,confirmed,job:job?.label||null})
+ if(confirmed)return {...made(ANSWERS[answer],{ready:'ready',held:'held'}[answer]||'other',words),hold:answer==='held'?words:null}
+ if(held)return {...made('HOLD','held',sentence(held.words)+'Last answer at '+clock(held.as_of)+'.'),unsure:true,hold:held.words,name:job?.label||held.name}
  if(!answer)return asking?made('ASKING','other','Asking the server.'):made('NOT CONFIRMED','unsure','No answer from the server.')
  return made('NOT CONFIRMED','unsure',answer==='not_confirmed'?words:'Last answer at '+clock(as_of)+': '+ANSWERS[answer].toLowerCase()+'. '+words)
+}
+
+/* The last hold that was heard of about the code at one place. Only another confirmed answer ends it, so a station that
+   can no longer ask still shows a hold as a hold. kept is an earlier one, from before a page was closed. */
+function holds(kept=null){
+ let held=kept
+ return {see(code,view){
+  const about=code.kind+' '+code.value
+  if(held&&held.about!==about)held=null
+  if(view&&view.code.kind+' '+view.code.value===about){
+   if(view.answer==='held')held={about,name:view.job?.label||code.value,words:view.words,as_of:view.as_of}
+   else if(view.confirmed)held=null
+  }
+  return held
+ }}
 }
 
 /* Text cut to a width, after a whole word where one ends near. Whoever draws it gives the measure. */
@@ -73,12 +93,11 @@ function connection({kind,name,changed,opened=async()=>{},may_leave=()=>null}){
  const make=server=>open({server,store:browser_store(saved.stores[server]),name,kind,software:'openfact-'+kind+' 1.0'})
  const tell=()=>{draw();changed()}
 
- async function use(made,joined=false){
+ async function use(made){
   await opened(made,memory(saved.stores[made.state().server]+'-page'))
   station=made;trouble=null
   made.changed(tell);tell()
-  // Nobody has approved a station in the second after its code was used, so its first call can wait that long.
-  setTimeout(()=>{if(station===made)made.start()},joined?1000:0)
+  made.start()
  }
  /* Joins a server with a code, or goes back to one that this page has joined before. */
  async function join(server,code=''){
@@ -89,10 +108,9 @@ function connection({kind,name,changed,opened=async()=>{},may_leave=()=>null}){
   try{
    if(made.state().state==='revoked'&&code){await made.close();new_store(to);made=await make(to)}
    const {state}=made.state()
-   const joins=state==='new'||(state==='waiting'&&Boolean(code))
-   if(joins)await made.enrol(code)
+   if(state==='new'||(state==='waiting'&&code))await made.enrol(code)
    save({server:to})
-   await use(made,joins)
+   await use(made)
   }catch(e){save({server:null});await made.close();throw e}
  }
  async function leave(){
@@ -192,4 +210,4 @@ function connection({kind,name,changed,opened=async()=>{},may_leave=()=>null}){
  draw()
  return {get on(){return Boolean(saved.server)},get station(){return station},get trouble(){return trouble},resume,hands}
 }
-module.exports={connection,shown,cut,memory,clock,many,EVENTS}
+module.exports={connection,shown,holds,sentence,cut,memory,clock,many,EVENTS}

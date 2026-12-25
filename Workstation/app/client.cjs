@@ -100,6 +100,7 @@ const DATA = {
 }
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/
+/* An ID that sorts by its time. Give it now() of the station, for work that needs one before it is started. */
 function ulid(ms) {
   ms = Math.floor(ms)
   let id = ''
@@ -532,6 +533,7 @@ async function open({ server, store, name, kind, software, clock = CLOCK }) {
       waiting: waiting().length, refused: records.length - waiting().length, sent: sent.length, full: waiting().length >= MOST_WAITING,
       problem: all_tasks().map(t => t.problem).find(Boolean) || null
     }),
+    now, // the server's time in milliseconds, or this computer's while time_known in state() is false
     answer: (bay = null) => shown.get(bay)?.view || null,
     jobs: () => jobs && jobs.view,
     waiting: () => waiting().map(r => JSON.parse(r.text)),
@@ -672,7 +674,7 @@ function folder_store(folder) {
   }
 }
 
-const api = { open, browser_store, folder_store, address, sign, signed_text, key_id, fingerprint, StationError }
+const api = { open, browser_store, folder_store, address, sign, signed_text, key_id, fingerprint, ulid, StationError }
 if (typeof module === 'object' && module.exports) module.exports = api
 else globalThis.OpenFactStation = api
 })()
