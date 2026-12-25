@@ -1,2 +1,4 @@
 Pico/cad/models/*.step binary
 Pico/cad/LICENSE.txt text eol=crlf
+index.html -diff
+Workstation/cad/models/*.step binary

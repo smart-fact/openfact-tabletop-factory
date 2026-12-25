@@ -14,3 +14,6 @@ backups/
 Pico/cad/work/
 Pico/bench/dist/
 node_modules/
+
+Workstation/cad/work/
+Workstation/app/dist/

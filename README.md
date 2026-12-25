@@ -1,10 +1,18 @@
-# OpenFACT | A tabletop production line
+# OpenFACT | Workstation and tabletop factory
+
+Open [index.html](index.html) locally or [try the workstation](https://openfact.co.uk/workstation/). Identify a job by tag or barcode, see instructions at the selected bench and time work, pauses and problems.
+
+See the [workstation guide](Workstation/README.md) for USB inputs, CAD, tests and both browser builds. The [tabletop factory](https://openfact.co.uk/connected-factory/) adds the clipboard dock and box station.
+
+## Earlier exercise | Station arrivals
+
+The rest of this guide covers [beginner.html](beginner.html). Its switches select stations. Use the workstation guide above for the new switch meanings.
 
 Try the same three jobs with a browser, a Pico 2 or a NanoC6. A scan records arrival at a station. Packing is the final arrival, not proof of dispatch. This is a bench demonstration. It cannot control machinery.
 
 ## Run locally
 
-From this directory run `python3 -m http.server 47831 --bind 127.0.0.1` and open http://127.0.0.1:47831 in desktop Chrome or Edge. Stop with Ctrl+C. No cloud account or SmartFACT installation is required.
+From this directory run `python3 -m http.server 47831 --bind 127.0.0.1` and open http://127.0.0.1:47831/beginner.html in desktop Chrome or Edge. Stop with Ctrl+C. No cloud account or SmartFACT installation is required.
 
 In Simulator, select JOB-101. Try Assembly first, then Cutting twice. Only one arrival should be recorded. Repeat at Assembly and Packing, export CSV and check for three rows plus the header. Try a second job. Reset demo only clears the simulator.
 
