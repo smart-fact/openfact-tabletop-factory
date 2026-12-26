@@ -193,6 +193,17 @@ async function open({ server, store, name, kind, software, clock = CLOCK }) {
 
   /* Sends one signed request. Returns the answer, or throws a StationError: one of the protocol's
      refusals, or no_answer for everything that is not the format. */
+  /* Without an answer everything waits, and the patient tasks ever longer. When any other call is answered again
+     the server is back, and they go at once: a station that is heard must not be behind with its events. A server
+     that gives no answer about events alone is left its time. */
+  let out = false, returns = 0
+  const patiently = path => path === '/events' || path === '/sign-outs'
+  function answered(path) {
+    if (!out || patiently(path)) return
+    out = false
+    returns++
+    for (const t of Object.values(tasks)) if (t.lost) t.due = 0
+  }
   async function call(method, path, body, status, shape, again = true) {
     if (kept.state === 'revoked') throw new StationError('station_revoked', 'This station was revoked.')
     if (path !== '/me' && path !== '/enrol' && !time_known()) await me()
@@ -205,15 +216,23 @@ async function open({ server, store, name, kind, software, clock = CLOCK }) {
       const received = await response.arrayBuffer()
       if (received.byteLength > MOST_BYTES) throw Error('too long')
       answer = new TextDecoder('utf-8', { fatal: true }).decode(received)
-    } catch (e) { throw no_answer('The server could not be reached.', { cause: e }) }
+    } catch (e) {
+      out ||= !patiently(path)
+      throw no_answer('The server could not be reached.', { cause: e })
+    }
     if (response.status === status && !shape) return null
     try { answer = JSON.parse(answer) } catch { answer = null }
     if (response.status === status && fits(answer, shape)) {
+      answered(path)
       if (answer.server_time) await learn(answer.server_time, sent)
       return answer
     }
     const retry_after = wait_asked(response.headers.get('Retry-After'))
-    if (response.status < 400 || !fits(answer, SHAPES.error)) throw no_answer('What answered (HTTP ' + response.status + ') is not a station server.', { retry_after })
+    if (response.status < 400 || !fits(answer, SHAPES.error)) {
+      out ||= !patiently(path)
+      throw no_answer('What answered (HTTP ' + response.status + ') is not a station server.', { retry_after })
+    }
+    answered(path)
     const { code, words, server_time } = answer.error
     await learn(server_time, sent)
     // A browser may repeat a request by itself when its connection is cut. The server refuses the copy.
@@ -483,9 +502,9 @@ async function open({ server, store, name, kind, software, clock = CLOCK }) {
 
   /* Each task runs when it is wanted and due, and one it has under way is finished first. `next` is the
      wait in seconds after it went well. After a failure events and sign-outs wait 5 seconds, doubling to
-     5 minutes; the others go on at their own pace. Retry-After is obeyed by all. */
+     5 minutes, or until the server is back; the others go on at their own pace. Retry-After is obeyed by all. */
   const active = () => kept.state === 'active'
-  const task = (wanted, work, next, patient) => ({ wanted, work, next, patient, due: 0, failed: 0, busy: 0, problem: null })
+  const task = (wanted, work, next, patient) => ({ wanted, work, next, patient, due: 0, failed: 0, busy: 0, lost: false, problem: null })
   const tasks = {
     me: task(() => active() || kept.state === 'waiting', me, () => kept.heartbeat_seconds),
     events: task(() => active() && (kept.again || records.some(r => !r.refused)), send, () => 0, true),
@@ -507,15 +526,16 @@ async function open({ server, store, name, kind, software, clock = CLOCK }) {
     if (seeing !== seen) { seen = seeing; tell() }
   }
   async function run(t) {
-    const began = clock.steady()
+    const began = clock.steady(), before = returns
     t.busy++
     try {
       await t.work()
-      Object.assign(t, { failed: 0, problem: null, due: began + t.next() * 1000 })
+      Object.assign(t, { failed: 0, lost: false, problem: null, due: began + t.next() * 1000 })
     } catch (e) {
       const wait = t.patient ? Math.min(300, 5 * 2 ** t.failed) * (1 + Math.random() / 5) : t.next()
       t.failed++
-      t.due = clock.steady() + Math.max(wait * 1000, e.retry_after || 0)
+      t.lost = Boolean(t.patient) && e.code === 'no_answer' && !e.retry_after
+      t.due = t.lost && returns !== before ? 0 : clock.steady() + Math.max(wait * 1000, e.retry_after || 0) // or it came back meanwhile
       t.problem = { code: e.code || 'failed', words: e.message }
     }
     t.busy--
