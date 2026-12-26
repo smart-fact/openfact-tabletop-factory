@@ -36,12 +36,17 @@ function browser(profile){
    await send('Emulation.setScrollbarsHidden',{hidden:true},sessionId)
    const load=async start=>{const ready=new Promise(done=>{loaded=done});await start();await ready}
    await load(()=>send('Page.navigate',{url},sessionId))
-   return {errors,size,
-    reload:()=>load(()=>send('Page.reload',{},sessionId)),
-    async run(expression){
-     const {result,exceptionDetails}=await send('Runtime.evaluate',{expression:'(async()=>('+expression+'))()',awaitPromise:true,returnByValue:true},sessionId)
-     if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text)
-     return result.value
+   const run=async expression=>{
+    const {result,exceptionDetails}=await send('Runtime.evaluate',{expression:'(async()=>('+expression+'))()',awaitPromise:true,returnByValue:true},sessionId)
+    if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text)
+    return result.value
+   }
+   return {errors,size,run,
+    /* Comes back with the new page. Chrome may say that a page is loaded while it is still the old one. */
+    async reload(){
+     await run('window.before=true')
+     await load(()=>send('Page.reload',{},sessionId))
+     while(await run('Boolean(window.before)').catch(()=>true))await new Promise(done=>setTimeout(done,20)) // between two pages it cannot be asked
     },
     async picture(file,whole=true){
      const {cssContentSize:{width,height}}=await send('Page.getLayoutMetrics',{},sessionId)
