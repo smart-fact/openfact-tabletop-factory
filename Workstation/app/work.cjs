@@ -29,7 +29,9 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  let finishing=false,reporting=false // the two steps that a person confirms on the screen
  let spare=null,clash=null // a job that waits for a tag, and a tag that is on another job
  let notice=null,last=Promise.resolve()
- let holding=holds(),hold=null // the newest hold on this code, until the server confirms something else
+ // Retain each unresolved hold even when another clipboard is presented.
+ const heldByCode=new Map()
+ let hold=null
  const events=[] // of this page, for its history
 
  const say=words=>{notice=words&&{words,until:clock()+NOTICE}}
@@ -49,7 +51,7 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  /* What is about to be recorded is written down first. If the page closes before it hears that the event was
     recorded, resume() finds that the station has one event more. */
  const count=()=>{const {waiting,refused,sent}=station.state();return waiting+refused+sent}
- const kept=()=>({work,hold})
+ const kept=()=>({work,hold,holds:[...heldByCode.values()]})
  async function step(type,more={},from=work){
   const now=clock(),next={...from,phase:LEADS[type],since:now,times:times(from,now)}
   await memory.put({...kept(),doing:{type,next},before:station.waiting().at(-1)?.id||null,count:count()})
@@ -68,7 +70,10 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  async function resume(){
   const had=await memory.get()
   if(had){
-   work=had.work;hold=had.hold||null;holding=holds(hold)
+   work=had.work
+   for(const known of had.holds||[])heldByCode.set(known.about,known)
+   if(had.hold)heldByCode.set(had.hold.about,had.hold)
+   hold=work&&had.hold||null
    const {doing}=had,event=doing&&station.waiting().at(-1)
    if(doing&&(count()>had.count||(event&&event.id!==had.before&&event.type===doing.type))){settle(doing.next);await memory.put(kept())}
    if(work){code=work.code;name=work.name;ask()}
@@ -76,15 +81,20 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
   // What is next is asked for as soon as the server offers it; the client goes on asking.
   let asked=false
   const tend=()=>{const {state,offers}=station.state();if(!asked&&state==='active'&&offers.includes('queue')){asked=true;station.queue().catch(()=>{})}}
-  station.changed(tend);tend()
+  station.changed(()=>{mind();tend()});tend()
  }
 
  /* Keeps the newest hold, through a closed page too, and says once that it was released during work. */
  function mind(){
-  const view=station.answer(),now=code?holding.see(code,view):null,changed=now?.words!==hold?.words
-  if(work&&hold&&!now&&view.answer==='ready')notice={words:'The hold was released.',until:clock()+NOTICE,leads:true}
-  hold=now
-  if(work&&changed)last=last.then(()=>memory.put(kept())).catch(()=>{})
+  if(!code){hold=null;return}
+  const view=station.answer(),key=code.kind+' '+code.value
+  const prior=heldByCode.get(key)||null
+  hold=holds(prior).see(code,view)
+  if(prior===hold||(prior&&hold&&prior.words===hold.words&&prior.name===hold.name&&prior.as_of===hold.as_of))return
+  if(hold)heldByCode.set(key,hold)
+  else heldByCode.delete(key)
+  if(work&&prior&&!hold&&view?.answer==='ready')notice={words:'The hold was released.',until:clock()+NOTICE,leads:true}
+  last=last.then(()=>memory.put(kept())).catch(()=>say('Could not save the hold history. Check local storage before changing jobs.'))
  }
  function ask(){
   asking++
@@ -158,7 +168,11 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
  function start(unconfirmed){
   if(work)refuse()
   active()
-  const s=shown(station.answer(),asking>0,hold)
+  mind()
+  if(hold)throw new Refusal('not_ready','HOLD. '+hold.words)
+  const view=station.answer()
+  if(!same(code,view?.code))throw new Refusal('invalid','Present a tag or scan a code first.')
+  const s=shown(view,asking>0,hold)
   if(!code||!s)throw new Refusal('invalid','Present a tag or scan a code first.')
   if(!station.state().person)throw new Refusal('person_needed','Sign in to start work.')
   if(s.confirmed&&s.answer!=='ready')throw new Refusal('not_ready',s.status+'. '+s.words)
@@ -197,7 +211,7 @@ function bench(station,memory,changed=()=>{},clock=Date.now){
   made.can={problem:Boolean(work&&person&&!at('PROBLEM')&&!reporting),pause:Boolean(at('RUNNING')&&person&&!reporting),
    green:Boolean(person&&!finishing&&!reporting&&!clash&&!spare&&(at('RUNNING')||at('PAUSED')||(!work&&ready&&s.state==='active')))}
   made.green=at('PAUSED')?'Resume':at('RUNNING')?'Finish':'Start'
-  made.offers=!person?(clash||spare?['keep_tag']:[]):finishing?['cancel','confirm']:reporting?['cancel']:at('PROBLEM')?['resolve']:clash?['keep_tag','replace']:spare?['keep_tag']:unsure&&s.state==='active'?['unconfirmed']:[]
+  made.offers=!person?(clash||spare?['keep_tag']:[]):finishing?['cancel','confirm']:reporting?['cancel']:at('PROBLEM')?['resolve']:clash?['keep_tag','replace']:spare?['keep_tag']:unsure&&!hold&&s.state==='active'?['unconfirmed']:[]
   return made
  }
  return {read,resume,present,act:(action,value)=>turn(()=>actions[action](value)),working:()=>Boolean(work)}

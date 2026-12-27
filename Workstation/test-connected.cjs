@@ -307,3 +307,34 @@ test('the code to scan',()=>{
  assert.equal(createHash('sha256').update(g.map(r=>r.map(Number).join('')).join('\n')).digest('hex').slice(0,16),'440b76fbf0275c1d')
  assert.equal(qr('x'.repeat(214)),null)
 })
+
+for(const reason of ['Inspection hold','Cancelled'])test(reason+' blocks new work during an outage and after reopening',async t=>{
+ const {s,p,folder,kept}=await set(t,{'01020306':['held',reason]})
+ await sign_in(p)
+ s.lasts=1
+ await p.b.present(TAG)
+ await until(()=>p.look().status==='HOLD'&&kept.value?.hold?.words===reason)
+ s.down=true
+ await until(()=>p.look().unsure)
+ const check=async desk=>{
+  assert.equal(desk.look().status,'HOLD')
+  assert.equal(desk.look().can.green,false)
+  assert.deepEqual(desk.look().offers,[])
+  for(const action of ['green','unconfirmed'])await assert.rejects(desk.go(action),{code:'not_ready'})
+  assert(!desk.station.waiting().some(e=>e.type==='work.started'))
+ }
+ await check(p)
+ await p.b.present({kind:'typed',value:'14285'})
+ await until(()=>p.look().offers.includes('unconfirmed'))
+ await p.station.close()
+ const again=await page(t,s,folder,kept)
+ await again.b.present(TAG)
+ await check(again)
+ assert(!kinds(s).includes('work.started'))
+ s.down=false;s.lasts=30;s.answers[TAG.value]=['ready']
+ await again.b.present(TAG)
+ await until(()=>again.look().can.green)
+ await again.go('green')
+ await until(()=>kinds(s).includes('work.started'))
+ assert.equal(kinds(s).filter(k=>k==='work.started').length,1)
+})

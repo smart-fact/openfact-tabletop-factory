@@ -15,7 +15,7 @@ const PATIENCE = 10000 // milliseconds for one call
 
 /* Every refusal and failure is one of these: `code` for the program, the message for a person.
    Codes from the server are those of the protocol. The client adds no_answer, not_confirmed,
-   full, store_held, other_server, address, closed and unsupported. */
+   full, store_held, unsafe_store, other_server, address, closed and unsupported. */
 class StationError extends Error {
   constructor(code, words, more) {
     super(words)
@@ -640,7 +640,8 @@ function folder_store(folder) {
     try { fs.fsyncSync(opened) } finally { fs.closeSync(opened) }
   }
   function save(where, value) {
-    fs.writeFileSync(where + '.tmp', JSON.stringify(value), { mode: 0o600 })
+    fs.rmSync(where + '.tmp', { force: true })
+    fs.writeFileSync(where + '.tmp', JSON.stringify(value), { mode: 0o600, flag: 'wx' })
     flush(where + '.tmp')
     fs.renameSync(where + '.tmp', where)
     flush(path.dirname(where))
@@ -669,9 +670,21 @@ function folder_store(folder) {
 
   return {
     async open() {
+      const check = (where, directory) => {
+        const st = fs.lstatSync(where)
+        if ((directory ? !st.isDirectory() : !st.isFile() || st.nlink !== 1) ||
+            st.uid !== process.geteuid() || (st.mode & 0o077))
+          throw new StationError('unsafe_store', 'Use a private station folder (0700) and files (0600) owned by this user, without links.')
+      }
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
+      check(folder, true)
       fs.mkdirSync(events, { recursive: true, mode: 0o700 })
+      check(events, true)
       if (!await hold()) { await this.close(); throw taken() }
       try {
+        for (const name of fs.readdirSync(folder)) {
+          if (name === 'key.json' || name === 'state.json') check(path.join(folder, name), false)
+        }
         const where = path.join(folder, 'key.json')
         if (!fs.existsSync(where)) {
           const pair = await new_key(true)
@@ -681,6 +694,7 @@ function folder_store(folder) {
         const jwk = read(where)
         const key = { private: await crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['sign']), public: new Uint8Array(Buffer.from(jwk.x, 'base64url')) }
         const names = fs.readdirSync(events).sort()
+        for (const name of names) if (name.endsWith('.json')) check(path.join(events, name), false)
         for (const name of names) if (name.endsWith('.tmp')) fs.rmSync(path.join(events, name))
         return { key, state: read(path.join(folder, 'state.json')), records: names.filter(n => n.endsWith('.json')).map(n => read(path.join(events, n))) }
       } catch (e) { await this.close(); throw e }

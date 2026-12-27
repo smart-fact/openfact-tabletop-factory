@@ -90,3 +90,7 @@ python3 build.py --line
 Publish dist/index.html as workstation.html and dist/factory.html as factory.html. Both embed their models and the Three.js licence. Keep app/terminal.cjs identical to workstation.cjs in OpenFACT Core, and app/client.cjs to its station/client.cjs. app/connect.cjs, browser.cjs and connection-tests.cjs are the same in the three station repositories. test-same.cjs checks all of them. The connected factory page has no connection to a server.
 
 The concept in cad/models includes STEP and GLB. To regenerate use Python with CadQuery and trimesh to run cad/source/model.py. Run cad/source/studio.py with the Blender bpy module and arguments `1920 terminal` to render. The case, ports and four-colour e-paper are visual proposals. Mechanical fit, power, physical USB devices, reader firmware and display drivers remain unverified.
+
+### Known holds during a loss of connection
+
+A known hold, including cancellation, prevents a new start for the same code until a confirmed response clears it. Changing clipboards or reopening the same station profile does not clear a saved hold. Keep this profile private and intact. A different identifier or a different station may have no local knowledge of that hold. Only use the explicit offline option when permitted by the site's procedures. A station reports work and cannot physically stop equipment.

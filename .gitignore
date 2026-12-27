@@ -17,3 +17,10 @@ node_modules/
 
 Workstation/cad/work/
 Workstation/app/dist/
+
+# Local station identity and queue (store outside the checkout)
+.openfact/
+key.pem
+key.json
+station.db*
+**/events/[0-9]*.json
