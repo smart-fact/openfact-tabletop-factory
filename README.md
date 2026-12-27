@@ -1,5 +1,7 @@
 # OpenFACT | Workstation and tabletop factory
 
+[Order Check on OpenFACT Core](https://openfact.co.uk/order-check/) is the read-only option for the same sample job sheets. Try 14284 in both. Here the workstation records operator actions. Core checks the current CSV row without starting a job. The button tutorial has separate firmware and pin assignments.
+
 Open [index.html](index.html) locally or [try the workstation](https://openfact.co.uk/workstation/). Identify a job by tag or barcode, see instructions at the selected bench and time work, pauses and problems.
 
 See the [workstation guide](Workstation/README.md) for USB inputs, CAD, tests and both browser builds. The [tabletop factory](https://openfact.co.uk/connected-factory/) adds the clipboard dock and box station.
