@@ -44,14 +44,10 @@ Use one browser tab. The three modes have separate localStorage histories for th
 
 Run `node test.js` for routing and parser checks. The browser has also been exercised with mock serial data. Neither board has been bench-tested here and the Arduino sketch still needs compilation. No production API, Wi-Fi, durable offline queue or machine interlock is included.
 
-## Publication
-
-Local working files. Before public release, choose a software licence and confirm branding rights. Publish any original hardware designs with source files, bill of materials and an appropriate hardware licence. Link to third-party designs under their existing licences.
-
 ## Multi-bay clipboard dock
 
 See [Dock](https://github.com/smart-fact/openfact-clipboard-dock) for the separate three- or five-bay experiment with M5Paper and Raspberry Pi OS displays.
 
-## Release status
+## Licence
 
-Local development material. No open licence has been assigned yet. [OpenFACT project guide](https://openfact.co.uk/)
+Software is under the Apache License 2.0 and hardware designs under CERN-OHL-P-2.0. [LICENSING.md](LICENSING.md) says which covers what, and whose the other parts are. This is experimental work and comes without a warranty. [OpenFACT project guide](https://openfact.co.uk/)
