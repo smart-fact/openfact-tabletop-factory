@@ -18,7 +18,7 @@ const sentence=words=>words&&words+(/[.!?…]$/.test(words)?' ':'. ')
    holds() knows of. It stays a hold when it cannot be confirmed, and unsure says that a screen adds NOT CONFIRMED. */
 function shown(view,asking=false,held=null){
  if(!view)return null
- const {code,answer,confirmed,words,job,as_of}=view,name=job?.label||code.value
+ const {code,answer,confirmed=false,words,job,as_of}=view,name=job?.label||code.value
  const made=(status,tone,words)=>({status,tone,words,unsure:tone==='unsure',hold:null,name,lines:job?.lines||[],answer,confirmed,job:job?.label||null})
  if(confirmed)return {...made(ANSWERS[answer],{ready:'ready',held:'held'}[answer]||'other',words),hold:answer==='held'?words:null}
  if(held)return {...made('HOLD','held',sentence(held.words)+'Last answer at '+clock(held.as_of)+'.'),unsure:true,hold:held.words,name:job?.label||held.name}

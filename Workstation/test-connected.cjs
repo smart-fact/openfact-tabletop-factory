@@ -338,3 +338,8 @@ for(const reason of ['Inspection hold','Cancelled'])test(reason+' blocks new wor
  await until(()=>kinds(s).includes('work.started'))
  assert.equal(kinds(s).filter(k=>k==='work.started').length,1)
 })
+test('a job with no answer yet is said to be not confirmed, never left without a word',()=>{
+ const none={code:{kind:'tag',value:TAG},answer:null}
+ const held={name:'Job',words:'Inspection hold',as_of:'2026-12-28T09:00:00.000Z'}
+ for(const s of [shown(none),shown(none,true),shown(none,false,held)])assert.equal(s.confirmed,false)
+})
