@@ -4,7 +4,7 @@
 
 Open [index.html](index.html) locally or [try the workstation](https://openfact.co.uk/workstation/). Identify a job by tag or barcode, see instructions at the selected bench and time work, pauses and problems.
 
-See the [workstation guide](Workstation/README.md) for USB inputs, CAD, tests and both browser builds. The [tabletop factory](https://openfact.co.uk/connected-factory/) adds the clipboard dock and box station.
+See the [workstation guide](Workstation/README.md) for USB inputs, CAD, tests and both browser builds, and for [connecting it to a server](Workstation/README.md#connect-to-a-server). The [tabletop factory](https://openfact.co.uk/connected-factory/) adds the clipboard dock and box station.
 
 ## Earlier exercise | Station arrivals
 
